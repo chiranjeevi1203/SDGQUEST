@@ -1,13 +1,13 @@
 // Recycling Arena: sort the litter from your backpack (and a timed Rush challenge).
 import * as THREE from 'three';
-import { BINS, ITEMS, binById, makeItemModel, shuffled } from './items.js';
-import { L } from './layout.js';
-import { materials, box } from './textures.js';
-import { flaredRoof, wm, mergeStatic } from './world.js';
-import { drawIcon } from './icons.js';
-import { makeCanvas, toTexture, roundRect, wrapText, labelTexture, FONT, EMOJI, fillRich, TITLE, plainText, richHTML } from './utils.js';
-import { sfx } from './audio.js';
-import { glowTexture } from './textures.js';
+import { BINS, ITEMS, binById, makeItemModel, shuffled } from './items.js?v=202612051148';
+import { L } from './layout.js?v=202612051148';
+import { materials, box } from './textures.js?v=202612051148';
+import { flaredRoof, wm, mergeStatic } from './world.js?v=202612051148';
+import { drawIcon } from './icons.js?v=202612051148';
+import { makeCanvas, toTexture, roundRect, wrapText, labelTexture, FONT, EMOJI, fillRich, TITLE, plainText, richHTML } from './utils.js?v=202612051148';
+import { sfx } from './audio.js?v=202612051148';
+import { glowTexture } from './textures.js?v=202612051148';
 
 const G = 9.8;
 const SPOT = L.stationSpot;
@@ -87,6 +87,7 @@ export class Station {
     const roof = mergeStatic(flaredRoof({ ix: 2.3, iz: 0.08, ox: 2.9, oz: 0.62, h: 0.42, lift: 0.28, ridge: 0.06, trim: 0.045, tipScale: 0.6 }, wm().tiles, wm().under, wm().goldFlat)); roof.position.y = 4.05; sb.add(roof);
     sb.position.set(0, 0, BIN_Z - 1.9);
     this.root.add(sb);
+    this.sb = sb; this.sbDecor = sb.children.filter((o) => o !== face && o !== frame);
     terrain.addBox(0, BIN_Z - 1.9, 2.5, 0.3, 0);
 
     // buttons
@@ -143,6 +144,22 @@ export class Station {
   }
 
   get playing() { return this.state === 'sort' || this.state === 'rush'; }
+
+  // AR: pull the arena in so it fits a real room (the player stands right behind the tray)
+  setAR(on) {
+    this.ar = on;
+    const xs = on ? [-1.575, -0.525, 0.525, 1.575] : BIN_XS, z = on ? SPOT.z - 2.45 : BIN_Z;
+    this.bins.forEach((b, i) => { b.x = xs[i]; b.z = z; b.g.position.set(xs[i], 0, z); });
+    this.buttons.forEach((b) => b.g.position.set(on ? Math.sign(b.x) * 1.15 : b.x, 0, on ? SPOT.z - 0.15 : SPOT.z - 0.4));
+    // scoreboard: a small eye-level panel front-right, turned to face the player
+    if (on) { this.sb.position.set(2.65, 0.45, SPOT.z - 1.75); this.sb.rotation.y = Math.atan2(0 - 2.65, (SPOT.z - 0.2) - (SPOT.z - 1.75)); }
+    else { this.sb.position.set(0, 0, BIN_Z - 1.9); this.sb.rotation.y = 0; }
+    this.sb.scale.setScalar(on ? 0.42 : 1);
+    for (const o of this.sbDecor) o.visible = !on;
+    this.beacon.visible = !on;
+    if (on) { this.portal.position.set(-2.2, 0, SPOT.z - 1.4); this.portal.rotation.y = Math.atan2(0 + 2.2, (SPOT.z - 0.2) - (SPOT.z - 1.4)); }
+    else { this.portal.position.set(5.6, 0, SPOT.z + 1.8); this.portal.rotation.y = -0.9; }
+  }
 
   nearStation(camPos) { return Math.hypot(camPos.x - SPOT.x, camPos.z - (SPOT.z - 1)) < 7; }
 

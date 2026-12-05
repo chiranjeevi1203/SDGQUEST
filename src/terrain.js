@@ -1,8 +1,8 @@
 // Floating island terrain: chunky grass blocks, stone cliffs, rocky underside, lake + waterfall edge.
 import * as THREE from 'three';
-import { fbm, mulberry32, smooth } from './utils.js';
-import { materials, pathTexture } from './textures.js';
-import { L } from './layout.js';
+import { fbm, mulberry32, smooth } from './utils.js?v=202612051148';
+import { materials, pathTexture } from './textures.js?v=202612051148';
+import { L } from './layout.js?v=202612051148';
 
 export const CELL = 2;
 export const WATER_Y = -0.35;

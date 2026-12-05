@@ -1,9 +1,9 @@
 // Sky, clouds, grass, flowers, trees, birds, butterflies, fish, waterfalls, mini islands.
 import * as THREE from 'three';
-import { mulberry32, fbm } from './utils.js';
-import { cloudAtlas, glowTexture, materials } from './textures.js';
-import { createMiniIsland, islandMeshes, makeWaterMaterial, makeFoamMaterial, WATER_Y, waterUniforms } from './terrain.js';
-import { L } from './layout.js';
+import { mulberry32, fbm } from './utils.js?v=202612051148';
+import { cloudAtlas, glowTexture, materials } from './textures.js?v=202612051148';
+import { createMiniIsland, islandMeshes, makeWaterMaterial, makeFoamMaterial, WATER_Y, waterUniforms } from './terrain.js?v=202612051148';
+import { L } from './layout.js?v=202612051148';
 
 export const timeU = { value: 0 };
 export const SKY = { top: 0x2f8cf0, horizon: 0xb4ecff, below: 0xd6f3ff, fog: 0xc4ecff };
@@ -323,7 +323,8 @@ function scatter(n, tries, fn) {
   return out;
 }
 
-export function createGround(scene, terrain) {
+export function createGround(scene, terrain, lite = false) {
+  const dens = lite ? 0.5 : 1;
   const r = mulberry32(2030);
   const rnd = (a, b) => a + r() * (b - a);
   const bounds = { x0: -46, x1: 46, z0: -57, z1: 53 };
@@ -338,7 +339,7 @@ export function createGround(scene, terrain) {
   blade.setAttribute('color', new THREE.Float32BufferAttribute([...bc, ...bc, ...mc, ...mc, ...tc], 3));
   blade.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
   const grassMat = windify(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), 0.13, 2.0);
-  const clumps = scatter(5200, 40000, () => { const p = randPt(); return terrain.isOpenGround(p.x, p.z, 0.2) ? p : null; });
+  const clumps = scatter(Math.round(5200 * dens), 40000, () => { const p = randPt(); return terrain.isOpenGround(p.x, p.z, 0.2) ? p : null; });
   const blades = [];
   for (const p of clumps) {
     const y = terrain.topAt(p.x, p.z);
@@ -359,7 +360,7 @@ export function createGround(scene, terrain) {
 
   // flowers (head + stem)
   const flowerCols = ['#ffffff', '#ffe066', '#ff8fb8', '#c69cff', '#ff6b6b', '#ffb35c', '#8fd3ff'];
-  const flowers = scatter(2600, 30000, () => {
+  const flowers = scatter(Math.round(2600 * dens), 30000, () => {
     const p = randPt();
     if (!terrain.isOpenGround(p.x, p.z, 0.2)) return null;
     const nearPath = terrain.onPath(p.x + 2.2, p.z) || terrain.onPath(p.x - 2.2, p.z) || terrain.onPath(p.x, p.z + 2.2) || terrain.onPath(p.x, p.z - 2.2);

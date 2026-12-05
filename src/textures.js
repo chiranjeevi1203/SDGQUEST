@@ -1,6 +1,6 @@
 // Hand-painted style textures, generated in code (no image files needed).
 import * as THREE from 'three';
-import { makeCanvas, mulberry32 } from './utils.js';
+import { makeCanvas, mulberry32 } from './utils.js?v=202612051148';
 
 const cache = {};
 

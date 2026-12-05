@@ -1,12 +1,12 @@
 // Buildings & props in the hand-painted Nordic village style.
 import * as THREE from 'three';
-import { materials, box, planksTexture } from './textures.js';
-import { drawIcon, drawGoalGlyph } from './icons.js';
-import { wm } from './world.js';
-import { makeCanvas, toTexture, roundRect, FONT, EMOJI, mulberry32, fillRich, TITLE, plainText, richHTML } from './utils.js';
-import { SDGS } from './sdg-data.js';
-import { L } from './layout.js';
-import { WATER_Y } from './terrain.js';
+import { materials, box, planksTexture } from './textures.js?v=202612051148';
+import { drawIcon, drawGoalGlyph } from './icons.js?v=202612051148';
+import { wm, mergeStatic } from './world.js?v=202612051148';
+import { makeCanvas, toTexture, roundRect, FONT, EMOJI, mulberry32, fillRich, TITLE, plainText, richHTML } from './utils.js?v=202612051148';
+import { SDGS } from './sdg-data.js?v=202612051148';
+import { L } from './layout.js?v=202612051148';
+import { WATER_Y } from './terrain.js?v=202612051148';
 
 const M = () => materials();
 
@@ -122,6 +122,10 @@ function windmill() {
     for (let k = 0; k < 5; k++) { const slat = box(1.3, 0.06, 0.08, m.woodDark); slat.position.set(0.75, 1.3 + k * 1.0, 0.08); arm.add(slat); }
     sails.add(arm);
   }
+  // fewer draw calls: the sails turn as one piece, the tower never moves
+  mergeStatic(sails);
+  hub.userData.keep = true;
+  mergeStatic(g);
   return { g, sails };
 }
 
@@ -253,6 +257,7 @@ export function createProps(scene, terrain) {
   nSign.position.set(0, 1.25, 2.0);
   nurseryGroup.add(nSign);
   for (const s of [1, -1]) { const p = box(0.12, 1.6, 0.12, m.woodDark); p.position.set(s * 1.1, 0.8, 1.95); nurseryGroup.add(p); }
+  mergeStatic(nurseryGroup);
   place(nurseryGroup, L.nursery.x, L.nursery.z, -0.5);
   terrain.addBox(L.nursery.x, L.nursery.z, 3.3, 1.7, -0.5);
   terrain.clearArea(L.nursery.x, L.nursery.z, 4.2);

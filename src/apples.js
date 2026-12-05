@@ -1,9 +1,9 @@
 // Apple trees: point at an apple to pluck it, or shake the tree so apples rain down. Every apple = coins.
 import * as THREE from 'three';
-import { L } from './layout.js';
-import { sfx } from './audio.js';
-import { mulberry32 } from './utils.js';
-import { mergeStatic } from './world.js';
+import { L } from './layout.js?v=202612051148';
+import { sfx } from './audio.js?v=202612051148';
+import { mulberry32 } from './utils.js?v=202612051148';
+import { mergeStatic } from './world.js?v=202612051148';
 
 const APPLES_PER_TREE = 8;
 const REGROW = 45; // seconds

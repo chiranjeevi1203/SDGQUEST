@@ -1,9 +1,11 @@
 // Input: VR controllers (ray + grab + teleport + smooth move + snap turn), desktop mouse/keyboard, touch.
 import * as THREE from 'three';
-import { sfx } from './audio.js';
-import { makeCanvas, toTexture, FONT, EMOJI, fillRich, measureRich, TITLE, plainText, richHTML } from './utils.js';
+import { sfx } from './audio.js?v=202612051148';
+import { makeCanvas, toTexture, FONT, EMOJI, fillRich, measureRich, TITLE, plainText, richHTML } from './utils.js?v=202612051148';
 
 const UP = new THREE.Vector3(0, 1, 0);
+// a target only counts when it and all its parents are shown (AR hides the island)
+const shown = (o) => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; };
 
 export class Input {
   constructor(app) {
@@ -46,7 +48,7 @@ export class Input {
   pick(origin, dir) {
     this.raycaster.set(origin, dir);
     this.raycaster.far = 30;
-    const targets = this.app.targets.filter((o) => { const i = o.userData.interact; return !i.enabled || i.enabled(); });
+    const targets = this.app.targets.filter((o) => { const i = o.userData.interact; return (!i.enabled || i.enabled()) && shown(o); });
     const hits = this.raycaster.intersectObjects(targets, false);
     for (const h of hits) {
       const i = h.object.userData.interact;
@@ -254,7 +256,7 @@ export class Input {
     let near = null, nd = 0.3;
     for (const o of this.app.targets) {
       const i = o.userData.interact;
-      if (!i.grab || (i.enabled && !i.enabled())) continue;
+      if (!i.grab || (i.enabled && !i.enabled()) || !shown(o)) continue;
       const d = o.getWorldPosition(this.v2).distanceTo(gp);
       if (d < nd) { nd = d; near = o; }
     }
@@ -328,12 +330,15 @@ export class Input {
       if (src.handedness === 'left') move = ax;
       else if (src.handedness === 'right') { turn = ax[0]; teleAxis = ax[1]; }
       // buttons: 4 = A/X, 5 = B/Y
-      const b5 = gp.buttons[5]?.pressed;
+      const b5 = gp.buttons[5]?.pressed, b4 = gp.buttons[4]?.pressed;
       if (h) {
-        if (b5 && !h.btn.b5) { if (src.handedness === 'right') this.app.quickTeleport('station'); else this.app.quickTeleport('start'); }
-        h.btn.b5 = b5;
+        if (b5 && !h.btn.b5 && !this.app.ar) { if (src.handedness === 'right') this.app.quickTeleport('station'); else this.app.quickTeleport('start'); }
+        if (b4 && !h.btn.b4 && this.app.ar) this.app.recenterAR?.();
+        h.btn.b5 = b5; h.btn.b4 = b4;
       }
     }
+    // AR: the real room is the play space, so no artificial locomotion
+    if (this.app.ar) { move = null; turn = 0; teleAxis = 0; }
     // smooth move (left stick)
     if (move && Math.hypot(move[0], move[1]) > 0.15) {
       const f = this.camera.getWorldDirection(this.v3); f.y = 0; f.normalize();

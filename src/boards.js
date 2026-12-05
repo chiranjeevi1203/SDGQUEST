@@ -1,11 +1,11 @@
 // 17 wooden SDG boards along the winding path.
 import * as THREE from 'three';
-import { SDGS } from './sdg-data.js';
-import { drawGoalGlyph, drawIcon } from './icons.js';
-import { makeCanvas, toTexture, roundRect, wrapText, FONT, EMOJI, mulberry32, fillRich, TITLE, plainText, richHTML } from './utils.js';
-import { materials, box } from './textures.js';
-import { flaredRoof, wm, mergeStatic } from './world.js';
-import { sfx } from './audio.js';
+import { SDGS } from './sdg-data.js?v=202612051148';
+import { drawGoalGlyph, drawIcon } from './icons.js?v=202612051148';
+import { makeCanvas, toTexture, roundRect, wrapText, FONT, EMOJI, mulberry32, fillRich, TITLE, plainText, richHTML } from './utils.js?v=202612051148';
+import { materials, box } from './textures.js?v=202612051148';
+import { flaredRoof, wm, mergeStatic } from './world.js?v=202612051148';
+import { sfx } from './audio.js?v=202612051148';
 
 function boardTexture(goal) {
   const W = 1024, H = 720, [c, g] = makeCanvas(W, H), r = mulberry32(goal.n * 31);

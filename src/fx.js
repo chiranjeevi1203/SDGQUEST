@@ -1,7 +1,7 @@
 // Particles, coins, floating text, fireworks, smoke.
 import * as THREE from 'three';
-import { makeCanvas, toTexture, FONT, EMOJI, fillRich, TITLE, plainText, richHTML } from './utils.js';
-import { sfx } from './audio.js';
+import { makeCanvas, toTexture, FONT, EMOJI, fillRich, TITLE, plainText, richHTML } from './utils.js?v=202612051148';
+import { sfx } from './audio.js?v=202612051148';
 
 const MAXP = 3000;
 

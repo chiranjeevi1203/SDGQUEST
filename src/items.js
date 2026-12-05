@@ -1,6 +1,6 @@
 // Waste items + bins definitions and their little 3D models.
 import * as THREE from 'three';
-import { labelTexture } from './utils.js';
+import { labelTexture } from './utils.js?v=202612051148';
 
 export const BINS = [
   { id: 'organic', label: 'Organic', sub: 'Wet waste', color: '#2fa84f', icon: 'leaf' },

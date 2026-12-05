@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { drawIcon } from './icons.js';
+import { drawIcon } from './icons.js?v=202612051148';
 
 // Game fonts (bundled in /fonts, OFL licence): Lilita One for titles, Fredoka for body text.
 export const TITLE = '"Lilita One", "Fredoka", sans-serif';

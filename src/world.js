@@ -1,14 +1,14 @@
 // SDG Quest world pieces: hub plaza + gate + leaderboard + signpost + arena portal, toon cottages,
 // the walk-in SDG House pagoda, the stone arch bridge, a rideable sampan boat and distant cliff pillars.
 import * as THREE from 'three';
-import { materials, box, planksTexture } from './textures.js';
-import { makeCanvas, toTexture, roundRect, wrapText, fillRich, measureRich, TITLE, FONT, mulberry32, fbm } from './utils.js';
-import { drawIcon, drawGoalGlyph } from './icons.js';
-import { SDGS } from './sdg-data.js';
-import { L } from './layout.js';
-import { WATER_Y, buildIslandGeometry, islandMeshes, makeWaterMaterial, makeFoamMaterial, pondSDF } from './terrain.js';
-import { timeU, createWaterfall } from './nature.js';
-import { sfx } from './audio.js';
+import { materials, box, planksTexture } from './textures.js?v=202612051148';
+import { makeCanvas, toTexture, roundRect, wrapText, fillRich, measureRich, TITLE, FONT, mulberry32, fbm } from './utils.js?v=202612051148';
+import { drawIcon, drawGoalGlyph } from './icons.js?v=202612051148';
+import { SDGS } from './sdg-data.js?v=202612051148';
+import { L } from './layout.js?v=202612051148';
+import { WATER_Y, buildIslandGeometry, islandMeshes, makeWaterMaterial, makeFoamMaterial, pondSDF } from './terrain.js?v=202612051148';
+import { timeU, createWaterfall } from './nature.js?v=202612051148';
+import { sfx } from './audio.js?v=202612051148';
 
 const TAU = Math.PI * 2;
 const M = () => materials();

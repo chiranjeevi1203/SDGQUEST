@@ -1,12 +1,12 @@
 // Collectible litter, interactive nature (trees, lake, nursery, windmill, campfire) and Leafy the guide.
 import * as THREE from 'three';
-import { ITEMS, makeItemModel } from './items.js';
-import { beamTexture, glowTexture } from './textures.js';
-import { drawIcon } from './icons.js';
-import { makeCanvas, toTexture, roundRect, wrapText, FONT, EMOJI, fillRich, TITLE, plainText, richHTML } from './utils.js';
-import { sfx } from './audio.js';
-import { L } from './layout.js';
-import { WATER_Y, waterUniforms } from './terrain.js';
+import { ITEMS, makeItemModel } from './items.js?v=202612051148';
+import { beamTexture, glowTexture } from './textures.js?v=202612051148';
+import { drawIcon } from './icons.js?v=202612051148';
+import { makeCanvas, toTexture, roundRect, wrapText, FONT, EMOJI, fillRich, TITLE, plainText, richHTML, measureRich } from './utils.js?v=202612051148';
+import { sfx } from './audio.js?v=202612051148';
+import { L } from './layout.js?v=202612051148';
+import { WATER_Y, waterUniforms } from './terrain.js?v=202612051148';
 
 const PLAN = {
   tree: ['Banana Peel', 'Apple Core', 'Dry Leaves'],
@@ -72,6 +72,7 @@ export function createQuests(app, interactiveTrees) {
   function makeItem(def, kind, home) {
     const group = makeItemModel(def, { scale: 2.3 });
     group.position.copy(home);
+    group.userData.lodFar = true; // litter stays visible from further away
     scene.add(group);
     const b = beam(kind === 'lake' ? 2.4 : 3.2); group.add(b);
     const ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.55, 32), ringMat);
@@ -335,6 +336,8 @@ export function createQuests(app, interactiveTrees) {
 }
 
 // ---------------- Leafy, the guide ----------------
+// Leafy trails behind the player like a pet. Tips are stored quietly (a gold "!" shows there is
+// something new) and the full info card appears only while the player points at Leafy.
 export class Guide {
   constructor(app) {
     this.app = app;
@@ -342,8 +345,8 @@ export class Guide {
     this.group = g;
     const body = new THREE.Mesh(new THREE.SphereGeometry(0.075, 20, 14), new THREE.MeshBasicMaterial({ color: 0xc9f59a }));
     g.add(body);
-    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0x9dff7a, transparent: true, opacity: 0.7, depthWrite: false }));
-    glow.scale.setScalar(0.42); g.add(glow);
+    this.glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0x9dff7a, transparent: true, opacity: 0.7, depthWrite: false }));
+    this.glow.scale.setScalar(0.42); g.add(this.glow);
     const eyeGeo = new THREE.SphereGeometry(0.012, 8, 6), eyeMat = new THREE.MeshBasicMaterial({ color: 0x1d2b14 });
     this.eyes = [-1, 1].map((s) => { const e = new THREE.Mesh(eyeGeo, eyeMat); e.position.set(s * 0.026, 0.012, 0.068); g.add(e); return e; });
     const leafShape = new THREE.Shape(); leafShape.moveTo(0, 0); leafShape.quadraticCurveTo(0.08, 0.05, 0.16, 0); leafShape.quadraticCurveTo(0.08, -0.05, 0, 0);
@@ -351,74 +354,170 @@ export class Guide {
     const leafMat = new THREE.MeshBasicMaterial({ color: 0x5fbf3a, side: THREE.DoubleSide });
     this.wings = [-1, 1].map((s) => { const w = new THREE.Mesh(leafGeo, leafMat); w.position.set(s * 0.05, 0.02, -0.01); w.scale.x = s; g.add(w); return w; });
     const sprig = new THREE.Mesh(leafGeo, leafMat); sprig.position.set(0, 0.07, 0); sprig.rotation.z = Math.PI / 2.4; sprig.scale.setScalar(0.6); g.add(sprig);
-    // arrow
-    this.arrow = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.12, 10), new THREE.MeshBasicMaterial({ color: 0xffd23f }));
-    this.arrow.geometry.rotateX(Math.PI / 2);
-    this.arrowPivot = new THREE.Group(); this.arrowPivot.add(this.arrow); this.arrow.position.z = 0.16;
-    // speech bubble
-    const [c, ctx] = makeCanvas(768, 256);
+    // "new tip" badge
+    const [bc, bg] = makeCanvas(128, 128);
+    bg.fillStyle = '#ffd23f'; bg.beginPath(); bg.arc(64, 64, 56, 0, Math.PI * 2); bg.fill();
+    bg.lineWidth = 8; bg.strokeStyle = '#ffffff'; bg.stroke();
+    bg.fillStyle = '#5a3a00'; bg.font = `84px ${TITLE}`; bg.textAlign = 'center'; bg.textBaseline = 'middle'; bg.fillText('!', 64, 70);
+    this.badge = new THREE.Sprite(new THREE.SpriteMaterial({ map: toTexture(bc), depthTest: false, depthWrite: false, transparent: true }));
+    this.badge.scale.setScalar(0.07); this.badge.position.set(0, 0.15, 0); this.badge.visible = false;
+    // invisible, generous hit sphere so Leafy is easy to point at
+    this.hit = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), new THREE.MeshBasicMaterial({ visible: false }));
+    // info card
+    this.CW = 768; this.CH = 440;
+    const [c, ctx] = makeCanvas(this.CW, this.CH);
     this.canvas = c; this.ctx = ctx; this.tex = toTexture(c);
-    this.bubble = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.tex, depthTest: false, transparent: true }));
-    this.bubble.scale.set(0.66, 0.22, 1); this.bubble.renderOrder = 30; this.bubble.visible = false;
+    this.bubble = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.tex, depthTest: false, depthWrite: false, transparent: true }));
+    this.bubble.scale.set(0.62, 0.62 * this.CH / this.CW, 1); this.bubble.renderOrder = 30; this.bubble.visible = false;
     this.root = new THREE.Group();
-    this.root.add(g, this.arrowPivot, this.bubble);
-    this.arrowPivot.position.y = -0.14;
-    this.bubble.position.set(0.18, 0.2, 0);
-    for (const o of [g, this.arrowPivot, this.bubble]) o.traverse((x) => { x.renderOrder = Math.max(x.renderOrder, 25); });
+    this.root.add(g, this.badge, this.hit, this.bubble);
+    for (const o of [g, this.badge, this.bubble]) o.traverse((x) => { x.renderOrder = Math.max(x.renderOrder, 25); });
     app.scene.add(this.root);
-    this.queue = []; this.cur = null; this.curT = 0;
+    // objective chevron on the ground ahead of the player
+    this.pointer = new THREE.Group();
+    const chev = new THREE.Shape();
+    chev.moveTo(0, 0.32); chev.lineTo(0.26, -0.02); chev.lineTo(0.13, -0.02); chev.lineTo(0, 0.14); chev.lineTo(-0.13, -0.02); chev.lineTo(-0.26, -0.02); chev.lineTo(0, 0.32);
+    const chevGeo = new THREE.ShapeGeometry(chev); chevGeo.rotateX(-Math.PI / 2);
+    const chevMat = new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.9, depthWrite: false });
+    const edgeMat = new THREE.MeshBasicMaterial({ color: 0x4a2c00, transparent: true, opacity: 0.55, depthWrite: false });
+    this.chevs = [0, 1].map((k) => {
+      const m = new THREE.Mesh(chevGeo, chevMat); m.position.z = -k * 0.24; m.renderOrder = 7;
+      const edge = new THREE.Mesh(chevGeo, edgeMat); edge.scale.setScalar(1.3); edge.position.set(0, -0.01, 0.03); edge.renderOrder = 6; m.add(edge);
+      this.pointer.add(m); return m;
+    });
+    this.pointer.visible = false;
+    app.scene.add(this.pointer);
+    app.addTarget(this.hit, {
+      hint: '{leaf} Leafy: your tips and progress', maxDist: 6,
+      enabled: () => this.root.visible,
+      onHover: () => { this.hoverT = 0.25; },
+      onSelect: () => { this.hoverT = 6; sfx.press(); },
+    });
+    this.msgs = []; this.unread = false;
+    this.greetT = 0; this.hoverT = 0; this.cardT = 0; this.shown = false;
     this.target = null;
     this.visible = false;
     this.root.visible = false;
-    this._v = new THREE.Vector3(); this._f = new THREE.Vector3(); this._q = new THREE.Quaternion();
+    this._v = new THREE.Vector3(); this._f = new THREE.Vector3(); this._w = new THREE.Vector3();
+    this.moveDir = new THREE.Vector3(0, 0, -1); this.lastHead = null;
     this.placed = false;
   }
-  say(text, dur = 5) {
-    if (this.cur && this.cur.text === text) return;
-    if (this.queue.some((q) => q.text === text)) return;
-    this.queue.push({ text, dur });
-    if (this.queue.length > 3) this.queue.shift();
+  // store a tip; it is shown when the player points at Leafy
+  say(text) {
+    if (this.msgs[0] === text) return;
+    this.msgs = [text, ...this.msgs.filter((m) => m !== text)].slice(0, 2);
+    this.unread = true; this.dirty = true;
   }
-  clear() { this.queue = []; this.cur = null; this.bubble.visible = false; }
-  draw(text) {
-    const g = this.ctx, W = 768, H = 256;
+  // greet once when a round starts: Leafy floats in front for a few seconds, then drops behind
+  greet(text) { this.clear(); this.greetText = text; this.greetT = 6; this.placed = false; this.dirty = true; }
+  clear() { this.msgs = []; this.unread = false; this.greetT = 0; this.hoverT = 0; this.bubble.visible = false; this.shown = false; }
+  draw() {
+    const g = this.ctx, W = this.CW, H = this.CH, s = this.app.store;
     g.clearRect(0, 0, W, H);
-    g.fillStyle = 'rgba(0,0,0,0.25)'; roundRect(g, 10, 14, W - 16, H - 22, 36); g.fill();
-    g.fillStyle = '#fffdf3'; roundRect(g, 4, 6, W - 16, H - 22, 36); g.fill();
-    g.lineWidth = 6; g.strokeStyle = '#5fbf3a'; roundRect(g, 4, 6, W - 16, H - 22, 36); g.stroke();
-    g.fillStyle = '#5fbf3a'; g.font = `26px ${TITLE}`; fillRich(g, '{leaf} Leafy', 32, 46);
-    g.fillStyle = '#243b1c'; g.font = `700 32px ${FONT}`;
-    wrapText(g, text, 32, 92, W - 70, 40, 4);
+    // the card is as tall as its content (the rest of the canvas stays transparent)
+    const greeting = this.greetT > 0;
+    const tip = greeting ? this.greetText : (this.msgs[0] || 'Point at me any time for tips and your progress!');
+    g.font = `700 30px ${FONT}`;
+    let n = 1, line = '';
+    for (const w of String(tip || '').split(' ')) { const t = line ? line + ' ' + w : w; if (measureRich(g, t) > W - 76 && line) { n++; line = w; } else line = t; }
+    n = Math.min(n, greeting ? 7 : 3);
+    const y0 = 100 + n * 38 + 6;
+    const obj = this.app.hud?.objectiveText || '';
+    const ch = greeting ? y0 + 16 : Math.min(H, y0 + (obj ? 150 : 108) + 18);
+    g.fillStyle = 'rgba(0,0,0,0.25)'; roundRect(g, 10, 14, W - 16, ch - 20, 36); g.fill();
+    g.fillStyle = '#fffdf3'; roundRect(g, 4, 6, W - 16, ch - 20, 36); g.fill();
+    g.lineWidth = 6; g.strokeStyle = '#5fbf3a'; roundRect(g, 4, 6, W - 16, ch - 20, 36); g.stroke();
+    g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+    g.fillStyle = '#3f9a24'; g.font = `34px ${TITLE}`; fillRich(g, '{leaf} Leafy', 32, 54);
+    g.fillStyle = '#243b1c'; g.font = `700 30px ${FONT}`;
+    wrapText(g, tip, 32, 100, W - 76, 38, n);
+    if (!greeting) {
+      // progress: four labelled cells, then the current objective
+      const bh = ch - y0 - 30;
+      g.fillStyle = '#e9f2dc'; roundRect(g, 24, y0, W - 60, bh, 22); g.fill();
+      const cells = s.quick
+        ? [['coin', s.coins, 'coins'], ['bag', s.backpack.length, 'in bag'], ['check', s.sorted.correct, 'sorted'], ['recycle', s.sorted.correct + s.sorted.wrong ? Math.round(100 * s.sorted.correct / (s.sorted.correct + s.sorted.wrong)) + '%' : '-', 'correct']]
+        : [['coin', s.coins, 'coins'], ['goal', `${s.goals.size}/17`, 'goals'], ['bag', `${s.collected}/${TOTAL_ITEMS}`, 'litter'], ['apple', s.apples, 'apples']];
+      const cw = (W - 60) / 4;
+      cells.forEach(([ic, val, lab], i) => {
+        const cx = 24 + cw * i + 22;
+        drawIcon(g, ic, cx + 18, y0 + 40, 38);
+        g.fillStyle = '#1f3a17'; g.font = `34px ${TITLE}`; g.textAlign = 'left'; g.fillText(String(val), cx + 44, y0 + 52);
+        g.fillStyle = '#5b7a4c'; g.font = `600 21px ${FONT}`; g.fillText(lab, cx + 2, y0 + 88);
+      });
+      if (obj) { g.fillStyle = '#2d4a22'; g.font = `600 26px ${FONT}`; wrapText(g, obj, 40, y0 + 128, W - 110, 32, 1); }
+    }
     this.tex.needsUpdate = true;
   }
   setObjective(pos) { this.target = pos; }
   update(t, dt, camera) {
-    if (!this.visible) { this.root.visible = false; return; }
+    if (!this.visible) { this.root.visible = false; this.pointer.visible = false; return; }
     this.root.visible = true;
-    // message queue
-    if (!this.cur && this.queue.length) { this.cur = this.queue.shift(); this.curT = 0; this.draw(this.cur.text); this.bubble.visible = true; sfx.press(); }
-    if (this.cur) { this.curT += dt; if (this.curT > this.cur.dur) { this.cur = null; this.bubble.visible = false; } }
-    // follow the head, slightly left and ahead
-    const head = camera.getWorldPosition(this._v);
-    camera.getWorldDirection(this._f); this._f.y = 0; this._f.normalize();
-    const right = new THREE.Vector3(-this._f.z, 0, this._f.x);
+    const head = camera.getWorldPosition(this._w);
     const xr = this.app.renderer.xr.isPresenting;
-    const want = head.clone().addScaledVector(this._f, xr ? 0.95 : 1.0).addScaledVector(right, xr ? -0.42 : -0.62);
-    want.y = head.y - (xr ? 0.2 : 0.36) + Math.sin(t * 2.2) * 0.025;
+    camera.getWorldDirection(this._f); this._f.y = 0; this._f.normalize();
+    // walking direction (Leafy trails behind it; standing still, Leafy stays where it is)
+    if (!this.lastHead) this.lastHead = head.clone();
+    const mv = this._v.set(head.x - this.lastHead.x, 0, head.z - this.lastHead.z);
+    const ml = mv.length();
+    if (ml > 0.004 && ml < 2) this.moveDir.lerp(mv.divideScalar(ml), 1 - Math.exp(-dt * 3)).normalize();
+    this.lastHead.copy(head);
+    let want;
+    if (this.greetT > 0 || !this.placed) {
+      if (!this.placed) this.moveDir.copy(this._f);
+      want = head.clone().addScaledVector(this._f, 1.0).addScaledVector(new THREE.Vector3(-this._f.z, 0, this._f.x), -0.35);
+      want.y = head.y - (xr ? 0.15 : 0.25);
+    } else {
+      const side = new THREE.Vector3(-this.moveDir.z, 0, this.moveDir.x);
+      want = head.clone().addScaledVector(this.moveDir, -1.15).addScaledVector(side, -0.5);
+      want.y = head.y - 0.2;
+    }
+    want.y += Math.sin(t * 2.2) * 0.03;
     if (!this.placed) { this.root.position.copy(want); this.placed = true; }
-    this.root.position.lerp(want, 1 - Math.exp(-dt * 3.5));
+    this.root.position.lerp(want, 1 - Math.exp(-dt * 2.6));
+    // never drift through the player's head
+    const off = this._v.subVectors(this.root.position, head); off.y = 0;
+    if (off.length() < 0.55) { off.setLength(0.55); this.root.position.x = head.x + off.x; this.root.position.z = head.z + off.z; }
     this.group.lookAt(head);
-    this.bubble.position.copy(right).multiplyScalar(0.22).setY(0.2);
     this.wings[0].rotation.y = Math.sin(t * 14) * 0.7; this.wings[1].rotation.y = -Math.sin(t * 14) * 0.7;
     const blink = (t % 3.5) < 0.12 ? 0.15 : 1;
     this.eyes.forEach((e) => (e.scale.y = blink));
-    // arrow to objective
-    if (this.target) {
-      const d = this._v.copy(this.target).sub(this.root.position); d.y = 0;
-      const dist = d.length();
-      this.arrowPivot.visible = dist > 3;
-      this.arrowPivot.rotation.y = Math.atan2(d.x, d.z);
-      this.arrow.position.z = 0.14 + Math.sin(t * 5) * 0.025;
-    } else this.arrowPivot.visible = false;
+    // card: while greeting, or while pointed at
+    if (this.greetT > 0) { this.greetT -= dt; if (this.greetT <= 0) this.dirty = true; }
+    if (this.hoverT > 0) this.hoverT -= dt;
+    const show = this.greetT > 0 || this.hoverT > 0;
+    if (show) {
+      if (this.hoverT > 0 && this.unread) { this.unread = false; this.dirty = true; }
+      this.cardT -= dt;
+      if (!this.shown || this.dirty || this.cardT <= 0) { this.draw(); this.dirty = false; this.cardT = 0.5; }
+      // open the card on the side of Leafy that faces the middle of the view
+      const rx = -this._f.z, rz = this._f.x;
+      const side = (this.root.position.x - head.x) * rx + (this.root.position.z - head.z) * rz > 0.15 ? -1 : 1;
+      this.bubble.position.set(rx * 0.4 * side, 0.2, rz * 0.4 * side);
+    }
+    if (show && !this.shown) sfx.press();
+    this.shown = show;
+    this.bubble.visible = show;
+    this.badge.visible = this.unread && !show;
+    this.badge.position.y = 0.15 + Math.abs(Math.sin(t * 4)) * 0.03;
+    this.glow.material.color.setHex(this.unread ? 0xffe27a : 0x9dff7a);
+    this.glow.scale.setScalar(this.unread ? 0.42 + Math.sin(t * 5) * 0.06 : 0.42);
+    // ground chevron pointing to the objective
+    const tg = this.target;
+    let pv = false;
+    if (tg && !this.app.ar) {
+      const d = Math.hypot(tg.x - head.x, tg.z - head.z);
+      if (d > 3) {
+        pv = true;
+        const px = head.x + this._f.x * 2.6, pz = head.z + this._f.z * 2.6;
+        const gy = this.app.terrain.groundY(px, pz);
+        this.pointer.position.set(px, Math.max(gy, WATER_Y) + 0.08, pz);
+        this.pointer.rotation.y = Math.atan2(-(tg.x - px), -(tg.z - pz));
+        const k = (t * 1.6) % 1;
+        this.chevs[0].position.z = -k * 0.24; this.chevs[1].position.z = -0.24 - k * 0.24;
+        this.chevs[0].material.opacity = 0.9;
+      }
+    }
+    this.pointer.visible = pv;
   }
 }

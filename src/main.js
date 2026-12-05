@@ -1,34 +1,36 @@
 import * as THREE from 'three';
-import { L } from './layout.js';
-import { createTerrain, WATER_Y, waterUniforms } from './terrain.js';
-import { createSky, createClouds, Forest, createGround, createWaterfall, createCritters, createMiniIslands, populateMainForest, timeU } from './nature.js';
-import { createProps } from './props.js';
-import { createWorld, drawLeaderboard } from './world.js';
-import { createAppleTrees } from './apples.js';
-import { createBoards } from './boards.js';
-import { createQuests, Guide, TOTAL_ITEMS } from './quests.js';
-import { Station } from './station.js';
-import { FX } from './fx.js';
-import { HUD } from './hud.js';
-import { Input } from './input.js';
-import { initAudio, sfx } from './audio.js';
-import { makeCanvas, toTexture, roundRect, FONT, fillRich, TITLE, richHTML, loadFonts } from './utils.js';
-import { iconURL } from './icons.js';
-import { BINS, ITEMS, shuffled } from './items.js';
+import { L } from './layout.js?v=202612051148';
+import { createTerrain, WATER_Y, waterUniforms } from './terrain.js?v=202612051148';
+import { createSky, createClouds, Forest, createGround, createWaterfall, createCritters, createMiniIslands, populateMainForest, timeU } from './nature.js?v=202612051148';
+import { createProps } from './props.js?v=202612051148';
+import { createWorld, drawLeaderboard } from './world.js?v=202612051148';
+import { createAppleTrees } from './apples.js?v=202612051148';
+import { createBoards } from './boards.js?v=202612051148';
+import { createQuests, Guide, TOTAL_ITEMS } from './quests.js?v=202612051148';
+import { Station } from './station.js?v=202612051148';
+import { FX } from './fx.js?v=202612051148';
+import { HUD } from './hud.js?v=202612051148';
+import { Input } from './input.js?v=202612051148';
+import { initAudio, sfx } from './audio.js?v=202612051148';
+import { makeCanvas, toTexture, roundRect, FONT, fillRich, TITLE, richHTML, loadFonts } from './utils.js?v=202612051148';
+import { iconURL } from './icons.js?v=202612051148';
+import { BINS, ITEMS, shuffled } from './items.js?v=202612051148';
 
 const params = new URLSearchParams(location.search);
 const STATS = !!params.get('stats');
+// Meta Quest / phones: lighter grass and shadows, and closer culling of small far-away objects
+const LITE = /OculusBrowser|Quest|Pico|Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) || params.has('lite');
 const $ = (id) => document.getElementById(id);
 
 // ---------- renderer / scene ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(devicePixelRatio, LITE ? 1.5 : 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.NeutralToneMapping;
 renderer.toneMappingExposure = 1.05;
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = LITE ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
 renderer.shadowMap.autoUpdate = false;
 renderer.xr.enabled = true;
 renderer.xr.setReferenceSpaceType('local-floor');
@@ -62,6 +64,7 @@ const store = {
 };
 
 const app = {
+  lite: LITE,
   renderer, scene, camera, player, store, targets: [], mode: 'menu', gameMode: 'adventure', xrKind: null,
   addTarget(mesh, opts) { mesh.userData.interact = opts; this.targets.push(mesh); },
   removeTarget(mesh) { const i = this.targets.indexOf(mesh); if (i >= 0) this.targets.splice(i, 1); },
@@ -73,11 +76,13 @@ function setLoading(text, pct) {
   $('loading-text').textContent = text;
   if (pct != null) $('loading-bar').style.width = Math.round(pct) + '%';
 }
-const tick = (text, pct) => { setLoading(text, pct); return new Promise((r) => setTimeout(r, 0)); };
+let marks = [], t0 = 0;
+const tick = (text, pct) => { marks.push(text.split(' ')[0] + ':' + Math.round(performance.now() - t0)); setLoading(text, pct); return new Promise((r) => setTimeout(r, 0)); };
 
 // ---------- build the world ----------
 let worldObjs = [];
 async function build() {
+  t0 = performance.now(); marks = [];
   await tick('Loading fonts', 4);
   await loadFonts();
   app.fx = new FX(scene, camera);
@@ -86,7 +91,7 @@ async function build() {
   sun.position.set(55, 75, 48);
   sun.target.position.set(0, 0, -4);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.set(LITE ? 1024 : 2048, LITE ? 1024 : 2048);
   const sc = sun.shadow.camera;
   sc.left = -64; sc.right = 64; sc.top = 64; sc.bottom = -64; sc.near = 20; sc.far = 260;
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05;
@@ -110,7 +115,7 @@ async function build() {
   const interactiveTrees = populateMainForest(app.terrain, app.forest);
   createMiniIslands(scene, app.forest);
   app.forest.build(scene);
-  createGround(scene, app.terrain);
+  createGround(scene, app.terrain, LITE);
   await tick('Pouring the waterfalls', 68);
   for (const f of app.terrain.falls) createWaterfall(scene, { x: f.x, z: f.z, nx: f.nx, nz: f.nz, w: f.w, yTop: WATER_Y, drop: 70 });
   app.critters = createCritters(scene, app.terrain);
@@ -119,12 +124,14 @@ async function build() {
   app.guide = new Guide(app);
   app.quests = createQuests(app, interactiveTrees);
   app.apples = createAppleTrees(app);
-  worldObjs = scene.children.filter((o) => !keep.has(o) && o !== player && o !== app.guide.root);
+  worldObjs = scene.children.filter((o) => !keep.has(o) && o !== player && o !== app.guide.root && o !== app.guide.pointer);
   await tick('Opening the Recycling Arena', 90);
   app.station = new Station(app);
   app.input = new Input(app);
   refreshLeaderboard();
+  setupLOD([...worldObjs, ...app.station.root.children.filter((o) => o !== app.station.beacon)]);
   await tick('Ready', 100);
+  document.documentElement.dataset.build = marks.join(' ');
   renderer.shadowMap.needsUpdate = true;
 }
 
@@ -197,7 +204,8 @@ function placeAt(x, z, yaw = 0) {
   else { player.rotation.set(0, 0, 0); player.position.set(x, app.terrain.groundY(x, z), z); camera.position.set(0, 1.6, 0); camera.rotation.set(0, 0, 0); }
 }
 function placeAtStart() {
-  if (app.gameMode === 'quick') placeAt(L.stationSpot.x, L.stationSpot.z + 0.6, 0);
+  if (app.ar) placeAt(L.stationSpot.x, L.stationSpot.z - 0.2, 0);
+  else if (app.gameMode === 'quick') placeAt(L.stationSpot.x, L.stationSpot.z + 0.6, 0);
   else placeAt(L.start.x, L.start.z, 0);
 }
 
@@ -209,25 +217,27 @@ function fillQuickBackpack() {
 
 function introMessages(vr) {
   const g = app.guide;
-  g.clear();
   if (app.gameMode === 'quick') {
-    g.say('Welcome to the Recycling Arena! {recycle} Your backpack already has 8 pieces of litter.', 5);
-    g.say(vr ? 'Grab an item with the trigger and throw it into the right bin.' : 'Click an item to grab it, then click a bin (or press 1-4) to throw.', 6);
-    g.say('{dotGreen} Organic  {dotBlue} Recyclable  {dotRed} Hazardous  {dotYellow} E-Waste. Press SORT BACKPACK to begin!', 7);
+    g.greet(app.ar
+      ? 'Welcome to the AR Recycling Arena! {recycle} The bins are in your room (press A or X to move them in front of you). Press the green SORT BACKPACK button, grab each item with the trigger and throw it into the right bin.'
+      : vr ? 'Welcome to the Recycling Arena! {recycle} Your backpack has 8 pieces of litter. Press SORT BACKPACK, grab each item with the trigger and throw it into the right bin.'
+        : 'Welcome to the Recycling Arena! {recycle} Your backpack has 8 pieces of litter. Press SORT BACKPACK, click an item, then click a bin (or press 1-4).');
+    g.say('{dotGreen} Organic  {dotBlue} Recyclable  {dotRed} Hazardous  {dotYellow} E-Waste. Point at a bin and let go to throw.');
+    g.unread = false;
     return;
   }
-  g.say('Hi, I’m Leafy! {leaf} Welcome to SDG Quest!', 4.5);
-  g.say(vr
-    ? 'Left stick: walk. Right stick: push forward to teleport, sideways to turn. Trigger: interact and grab.'
-    : 'Move with WASD (or the left side of the screen), look with the mouse, and click to interact.', 7);
-  g.say('Walk through the gate and follow the trail: discover the 17 SDG boards {goal} and collect the glowing litter {bag}.', 7);
-  g.say('Visit the SDG House {house}, ride the boat {boat}, pick apples {apple}, then sort your litter in the Recycling Arena {recycle}!', 7);
+  g.greet(vr
+    ? 'Hi, I’m Leafy! {leaf} Left stick: walk. Right stick: forward to teleport, sideways to turn. Trigger: grab and interact. Follow the gold arrows on the ground! I’ll fly behind you: point at me for tips.'
+    : 'Hi, I’m Leafy! {leaf} WASD to walk, mouse to look, click to interact. Follow the gold arrows on the ground! I’ll fly behind you: look at me for tips.');
+  g.say('Walk through the gate: discover the 17 SDG boards {goal}, collect the glowing litter {bag}, visit the SDG House {house}, ride the boat {boat}, pick apples {apple}, then sort your litter in the Recycling Arena {recycle}!');
+  g.unread = false;
 }
 
 function setARView(on) {
   for (const o of worldObjs) o.visible = !on;
   scene.fog = on ? null : app.savedFog;
   app.ar = on;
+  app.station.setAR(on);
 }
 
 function startGame(mode) {
@@ -276,7 +286,9 @@ function toMenu() {
   camera.position.set(0, 0, 0);
 }
 
+app.recenterAR = () => { if (app.ar) placeAt(L.stationSpot.x, L.stationSpot.z - 0.2, 0); };
 app.quickTeleport = (where) => {
+  if (app.ar) return;
   if (app.world.ride.active) app.world.endRide(true);
   const cam = camera.getWorldPosition(new THREE.Vector3());
   const toStation = where ? where === 'station' : !app.station.nearStation(cam);
@@ -406,6 +418,9 @@ async function setupButtons() {
       const session = await navigator.xr.requestSession(kind === 'ar' ? 'immersive-ar' : 'immersive-vr',
         { optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking'] });
       await renderer.xr.setSession(session);
+      renderer.xr.setFoveation?.(1);
+      // Meta Quest: a steady 72 Hz is smoother than a stuttering 90/120 Hz
+      try { if (session.supportedFrameRates?.includes?.(72) || [...(session.supportedFrameRates || [])].includes(72)) session.updateTargetFrameRate(72).catch(() => {}); } catch (e) { /* not supported */ }
     } catch (e) { pendingXR = null; note('Could not start ' + kind.toUpperCase() + ': ' + e.message); }
   };
   vrBtn.addEventListener('click', () => {
@@ -469,6 +484,44 @@ function shotView(name) {
   camera.lookAt(v[3], v[4], v[5]);
 }
 
+// ---------- distance culling ----------
+// Small objects far from the player are skipped by the renderer (via layers, so game logic that
+// sets .visible is never disturbed). The headset draws every object twice, so this matters most in VR.
+const lod = [];
+function setupLOD(objs) {
+  const box = new THREE.Box3(), sph = new THREE.Sphere();
+  const add = (o, depth) => {
+    if (o.isInstancedMesh || o.isPoints || o.isLight) return;
+    box.setFromObject(o, false);
+    if (box.isEmpty()) return;
+    box.getBoundingSphere(sph);
+    if (sph.radius > 16) { if (depth < 3) for (const c of o.children) add(c, depth + 1); return; }
+    o.updateWorldMatrix(true, false);
+    lod.push({ o, local: o.worldToLocal(sph.center.clone()), r: sph.radius, far: !!o.userData.lodFar, off: false });
+  };
+  for (const o of objs) add(o, 0);
+}
+let lodT = 0;
+const lodV = new THREE.Vector3();
+function setLODOff(e, off) {
+  if (e.off === off) return;
+  e.off = off;
+  e.o.traverse((c) => { if (off) c.layers.disableAll(); else c.layers.set(0); });
+}
+function updateLOD(dt, cam, force) {
+  lodT -= dt;
+  if (lodT > 0 && !force) return;
+  lodT = 0.25;
+  const xr = renderer.xr.isPresenting;
+  const all = force === 'all' || app.mode === 'menu' || app.ar, light = xr || LITE;
+  const base = all ? 1e9 : (light ? 30 : 70), per = light ? 4 : 6;
+  for (const e of lod) {
+    const c = e.o.localToWorld(lodV.copy(e.local));
+    const lim = base + e.r * per + (e.far ? 25 : 0);
+    setLODOff(e, c.distanceTo(cam) - e.r > lim);
+  }
+}
+
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
   if (app.noRender) return;
@@ -484,21 +537,35 @@ function step(dt, t) {
   const playing = app.mode !== 'menu';
   app.clouds.update(t);
   app.props.update(t, dt);
-  app.world.update(t, dt, playing ? camWorld : null);
-  app.apples.update(t, dt, camWorld, playing);
+  app.world.update(t, dt, playing && !app.ar ? camWorld : null);
+  app.apples.update(t, dt, camWorld, playing && !app.ar);
   app.forest.update(dt);
   app.critters.update(t, dt, camWorld);
   app.boards.update(t, dt, camWorld, playing && app.gameMode !== 'quick');
-  app.quests.update(t, dt, camWorld, playing ? (app.input.handPositions() || []) : null);
+  app.quests.update(t, dt, camWorld, playing && !app.ar ? (app.input.handPositions() || []) : null);
   app.station.update(dt, t, camWorld);
   app.fx.update(dt, camWorld);
   if (playing) { updateObjective(camWorld, dt); if (!app.ar) updateHouse(camWorld); }
   app.guide.update(t, dt, camera);
   app.hud.update(dt);
+  updateLOD(dt, camWorld, renderer.shadowMap.needsUpdate ? 'all' : STATS);
   if (resultsPanel) { resultsPanel.t += dt; resultsPanel.group.scale.setScalar(Math.min(1, resultsPanel.t * 3)); }
   frameN++;
   if (!app.noRender) renderer.render(scene, camera);
-  if (STATS) document.documentElement.dataset.stats = `calls=${renderer.info.render.calls} tris=${renderer.info.render.triangles} geos=${renderer.info.memory.geometries} tex=${renderer.info.memory.textures}`;
+  if (STATS && params.get('census') === 'f') {
+    const fr = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    const by = new Map();
+    scene.traverseVisible((o) => {
+      if (!(o.isMesh || o.isSprite || o.isLine || o.isPoints) || !o.layers.test(camera.layers) || (o.material && o.material.visible === false)) return;
+      if (o.frustumCulled && !fr.intersectsObject(o)) return;
+      let top = o; while (top.parent && top.parent !== scene) top = top.parent;
+      const k = top.type + ':' + top.children.length + '@' + top.position.x.toFixed(0) + ',' + top.position.z.toFixed(0);
+      by.set(k, (by.get(k) || 0) + (Array.isArray(o.material) ? o.material.length : 1));
+      if (params.get('gk') && k.startsWith(params.get('gk'))) { const d = (o.type + '/' + (o.geometry?.type || '') + '/' + (o.material?.type || '') + '/' + (o.material?.color?.getHexString?.() || '') + '/p' + (o.parent?.type || '') + o.parent?.children.length); by.set('  ' + d, (by.get('  ' + d) || 0) + 1); }
+    });
+    document.documentElement.dataset.frc = [...by].sort((a, b) => b[1] - a[1]).slice(0, 60).map((x) => x[1] + ' ' + x[0]).join(' ; ');
+  }
+  if (STATS) document.documentElement.dataset.stats = `calls=${renderer.info.render.calls} tris=${renderer.info.render.triangles} geos=${renderer.info.memory.geometries} tex=${renderer.info.memory.textures} lodOff=${lod.filter((e) => e.off).length}/${lod.length} sm=${renderer.shadowMap.needsUpdate} mode=${app.mode}`;
 }
 let frameN = 0;
 
@@ -515,6 +582,8 @@ setTimeout(async () => {
     if (params.get('shot')) { app.shot = params.get('shot'); $('overlay').classList.add('hidden'); }
     if (params.get('mode') === 'quick') app.gameMode = 'quick';
     if (params.get('autostart') === 'desktop') startGame('desktop');
+    if (params.get('arpreview')) { app.gameMode = 'quick'; startGame('desktop'); setARView(true); resetRound(); if (params.get('yaw')) app.input.yaw = Number(params.get('yaw')); }
+    if (params.get('leafy')) { const g = app.guide; g.greetT = 0; g.say('Trees clean our air and are home to birds and insects (SDG 15).'); g.hoverT = 1e9; g.moveDir.set(0, 0, 1); }
     if (params.get('selftest')) { app.noRender = true; selfTest(); }
     if (params.get('census')) {
       const rows = [];
@@ -529,9 +598,9 @@ setTimeout(async () => {
           tri += c * (o.isInstancedMesh ? o.count : 1);
         });
         totalM += n; totalT += tri;
-        rows.push([n, Math.round(tri), top.type + ':' + (top.name || '') + ':' + (top.children.length)]);
+        rows.push([n, Math.round(tri), top.type + ':' + (top.name || '') + ':' + (top.children.length) + ':' + top.position.x.toFixed(0) + ',' + top.position.z.toFixed(0) + (top.isMesh ? ':' + top.geometry.type + ':' + (top.count ?? '') + ':' + (top.geometry.attributes.position.count) + ':' + top.material.type + ':' + (top.material.color ? top.material.color.getHexString() : '') : '')]);
       }
-      rows.sort((a, b) => b[1] - a[1]);
+      rows.sort((a, b) => (params.get('census') === 'n' ? b[0] - a[0] : b[1] - a[1]));
       document.documentElement.dataset.census = `meshes=${totalM} tris=${Math.round(totalT)} || ` + rows.slice(0, 25).map((r) => r.join('/')).join(' ; ');
     }
   } catch (e) {
@@ -544,6 +613,7 @@ setTimeout(async () => {
 
 // ---------- automated play-through (dev check: ?selftest=1) ----------
 async function selfTest() {
+  renderer.shadowMap.needsUpdate = false; // no rendering here: let distance culling run as in a real game
   const log = [];
   const push0 = log.push.bind(log);
   log.push = (x) => { push0(x); document.documentElement.dataset.test = log.join(' | '); };
@@ -625,6 +695,31 @@ async function selfTest() {
     // AR view toggle
     setARView(true); const hiddenN = worldObjs.filter((o) => !o.visible).length; setARView(false);
     log.push(`ar hides=${hiddenN}/${worldObjs.length} stationVisible=${app.station.root.visible}`);
+    // full AR round (compact arena, no island targets)
+    app.gameMode = 'quick'; setARView(true); resetRound(); await wait(800);
+    const cp = camera.getWorldPosition(new THREE.Vector3());
+    const b0 = app.station.bins[0];
+    let islandHits = 0;
+    for (let a = 0; a < 64; a++) { const d = new THREE.Vector3(Math.sin(a / 64 * 6.283), -0.2, Math.cos(a / 64 * 6.283)); const h = app.input.pick(cp, d.normalize()); if (h && !app.station.root.getObjectById(h.object.id) && h.object !== app.guide.hit) islandHits++; }
+    await sortAll(false);
+    log.push(`AR player=${cp.x.toFixed(1)},${cp.z.toFixed(1)} bin0=${b0.x},${b0.z.toFixed(1)} islandHits=${islandHits} sorted=${store.sorted.correct}/${store.sorted.correct + store.sorted.wrong} state=${app.station.state} portal=${app.station.portal.position.x.toFixed(1)}`);
+    setARView(false); app.gameMode = 'adventure'; resetRound(); await wait(400);
+    log.push(`after AR bin0=${app.station.bins[0].x},${app.station.bins[0].z.toFixed(1)} sbScale=${app.station.sb.scale.x}`);
+    // Leafy: greets, then trails behind; tips wait for a hover
+    const g = app.guide;
+    const greetVis = g.bubble.visible;
+    await wait(7000);
+    const afterGreet = g.bubble.visible;
+    g.say('Test tip'); await wait(100);
+    const badge = g.badge.visible;
+    for (let k = 0; k < 60; k++) { app.input.moveBy(0, -0.05); await wait(33); }
+    const hd = camera.getWorldPosition(new THREE.Vector3()), f = camera.getWorldDirection(new THREE.Vector3());
+    const toLeafy = g.root.position.clone().sub(hd); toLeafy.y = 0;
+    const behind = toLeafy.normalize().dot(f.setY(0).normalize()) < 0;
+    g.hit.userData.interact.onHover(); await wait(100);
+    log.push(`leafy greet=${greetVis} afterGreet=${afterGreet} badge=${badge} behind=${behind} hoverCard=${g.bubble.visible} badgeAfter=${g.badge.visible} pointer=${g.pointer.visible}`);
+    let off = 0; for (const e of lod) if (e.off) off++;
+    log.push(`lod entries=${lod.length} culledNow=${off}`);
   } catch (e) { log.push('ERROR ' + e.message + ' ' + e.stack); }
   document.documentElement.dataset.test = log.join(' | ');
 }

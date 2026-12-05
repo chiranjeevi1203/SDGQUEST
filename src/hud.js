@@ -1,8 +1,8 @@
 // HUD: HTML overlay on desktop/mobile, wrist panel + floating toast in VR.
 import * as THREE from 'three';
-import { makeCanvas, toTexture, roundRect, wrapText, FONT, EMOJI, fillRich, TITLE, plainText, richHTML } from './utils.js';
-import { TOTAL_ITEMS } from './quests.js';
-import { iconURL } from './icons.js';
+import { makeCanvas, toTexture, roundRect, wrapText, FONT, EMOJI, fillRich, TITLE, plainText, richHTML } from './utils.js?v=202612051148';
+import { TOTAL_ITEMS } from './quests.js?v=202612051148';
+import { iconURL } from './icons.js?v=202612051148';
 
 const $ = (id) => document.getElementById(id);
 
